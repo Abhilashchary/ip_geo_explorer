@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>IP & Geo Explorer</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+  :root {
+    --bg: #f9fafb;
+    --text: #111827;
+    --card: #fff;
+    --border: #e5e7eb;
+    --btn-primary: #2563eb;
+    --btn-secondary: #3b82f6;
+    --threat-low: #22c55e;
+    --threat-medium: #facc15;
+    --threat-high: #ef4444;
+  }
+  body.dark {
+    --bg: #111827;
+    --text: #f9fafb;
+    --card: #1f2937;
+    --border: #374151;
+  }
+  body {
+    margin: 0;
+    font-family: "Inter", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    transition: background 0.3s, color 0.3s;
+  }
+  .dark-toggle {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    cursor: pointer;
+    z-index: 1000;
+  }
+  .container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    padding: 1rem;
+    height: 100vh;
+    box-sizing: border-box;
+  }
+  .sidebar {
+    flex: 0 0 360px;
+    background: var(--card);
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    min-width: 300px;
+  }
+  .map { flex: 1; border-radius: 12px; overflow: hidden; }
+  #map { width: 100%; height: 100%; }
+  h1 { font-size: 1.5rem; margin: 0 0 0.25rem; }
+  input {
+    width: calc(100% - 110px);
+    padding: 0.5rem;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+  }
+  button {
+    padding: 0.5rem 0.75rem;
+    margin-left: 5px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: 600;
+    color: #fff;
+  }
+  .btn-locate { background: var(--btn-primary); }
+  .btn-copy { 
+    background: var(--btn-secondary); 
+    transition: background 0.2s;
+  }
+  .btn-copy.copied {
+    background: var(--threat-low);
+  }
+  /* --- UI Enhancements for Info Box --- */
+  .info {
+    margin-top: 0.5rem;
+    line-height: 1.6;
+    font-size: 0.9rem;
+  }
+  .info div {
+    border-top: 1px dashed var(--border);
+    padding-top: 4px;
+    display: flex; /* Use Flexbox for alignment */
+    justify-content: space-between; /* Space out label and value */
+  }
+  .info div span:first-child {
+      font-weight: 600; /* Make labels bolder */
+      color: var(--text);
+  }
+  .info div span:last-child {
+      color: gray;
+  }
+  /* ------------------------------------- */
+
+  .threat-bar-container {
+      height: 8px;
+      border-radius: 4px;
+      background: var(--border);
+      overflow: hidden;
+      margin-top: 4px;
+      flex-grow: 1; /* Allow container to take space */
+  }
+  /* Adjustments for the Threat Level line */
+  .info div:last-child {
+      display: flex;
+      align-items: center;
+  }
+  .info div:last-child span:first-child {
+      flex-shrink: 0; /* Prevent label from shrinking */
+  }
+
+  .threat-bar {
+    height: 100%;
+    border-radius: 4px;
+    background: linear-gradient(to right, var(--threat-low), var(--threat-medium), var(--threat-high));
+    width: 0%;
+    transition: width 0.6s ease;
+  }
+  .history, .popular {
+    margin-top: 0.8rem;
+    border-top: 1px solid var(--border);
+    padding-top: 0.5rem;
+    font-size: 0.9rem;
+  }
+  .popular span {
+    display: inline-block;
+    margin: 4px;
+    background: var(--border);
+    color: var(--text);
+    padding: 4px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: 0.2s;
+  }
+  .popular span:hover { background: var(--btn-secondary); color: #fff; }
+  #historyList li { 
+    cursor:pointer; 
+    margin: 5px 0;
+    padding: 2px 0;
+    transition: color 0.2s;
+  }
+  #historyList li:hover {
+    color: var(--btn-secondary);
+    text-decoration: underline;
+  }
+  .history-ip {
+      font-weight: 600;
+  }
+  .history-geo {
+      color: gray;
+      margin-left: 8px;
+  }
+
+  @media (max-width: 768px) {
+    .container {
+      flex-direction: column;
+      height: auto;
+    }
+    .sidebar {
+      flex: 1 1 100%;
+    }
+    .map {
+      height: 50vh;
+      flex: 1 1 100%;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="dark-toggle" id="themeToggle">🌙</div>
+<div class="container">
+  <div class="sidebar">
+    <h1>IP & Geo Explorer</h1>
+    <p style="font-size:0.85rem;color:gray;">Auto-detects your public IP, nearby network info, and world cities.</p>
+    <div>
+      <input id="ipInput" placeholder="Enter IP or leave blank" />
+      <button class="btn-locate" id="locateBtn">Locate</button>
+      <button class="btn-copy" id="copyBtn">Copy</button>
+    </div>
+    <div class="info" id="infoBox">
+      <div><span>IP:</span> <span id="ip">...</span></div>
+      <div><span>ISP:</span> <span id="isp">...</span></div>
+      <div><span>City:</span> <span id="city">...</span></div>
+      <div><span>Region:</span> <span id="region">...</span></div>
+      <div><span>Country:</span> <span id="country">...</span></div>
+      <div><span>Time Zone:</span> <span id="timezone">...</span></div>
+      <div><span>Local Time:</span> <span id="localTime">...</span></div>
+      <div><span>Threat Level:</span> 
+        <div class="threat-bar-container">
+          <div class="threat-bar" id="threatBar"></div>
+        </div>
+      </div>
+    </div>
+    <div class="popular">
+      <strong>🌍 Quick Search Shortcuts</strong><br/>
+      <span data-ip="3.23.109.20" data-city-name="New York">New York</span> 
+      <span data-ip="54.66.115.150" data-city-name="Sydney">Sydney</span> 
+      <span data-ip="34.248.163.76" data-city-name="London">London</span>
+      <span data-ip="43.205.101.40" data-city-name="Mumbai">Mumbai</span>
+      <span data-ip="13.235.122.10" data-city-name="Bangalore">Bangalore</span> 
+      <span data-ip="13.233.153.20" data-city-name="Delhi">Delhi</span>
+      <span data-ip="52.69.191.134" data-city-name="Tokyo">Tokyo</span>
+      <span data-ip="41.76.248.1" data-city-name="Cape Town">Cape Town</span>
+    </div>
+    <div class="history">
+      <strong>Search History</strong>
+      <span style="float:right;cursor:pointer;color:var(--btn-secondary);" id="clearHistory">Clear</span>
+      <ul id="historyList" style="list-style:none;padding-left:0;margin:5px 0 0;"></ul>
+    </div>
+  </div>
+  <div class="map"><div id="map"></div></div>
+</div>
+
+<script>
+const ipInput=document.getElementById("ipInput"), locateBtn=document.getElementById("locateBtn"), copyBtn=document.getElementById("copyBtn"), themeToggle=document.getElementById("themeToggle"), threatBar=document.getElementById("threatBar"), infoBox=document.getElementById("infoBox"), historyList=document.getElementById("historyList"), clearHistory=document.getElementById("clearHistory");
+const timeZoneSpan = document.getElementById("timezone");
+const localTimeSpan = document.getElementById("localTime");
+
+// 🧭 Map View initialization
+let map=L.map("map").setView([20,0],2);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19, attribution: '© OpenStreetMap contributors'}).addTo(map);
+let markerGroup=L.layerGroup().addTo(map);
+
+// 🧱 Private IP Handling logic
+function isPrivateIP(ip) {
+    const parts = ip.split('.');
+    if (parts.length !== 4) return false;
+    const p1 = parseInt(parts[0]);
+    const p2 = parseInt(parts[1]);
+    
+    return (
+        p1 === 10 || 
+        (p1 === 172 && p2 >= 16 && p2 <= 31) || 
+        (p1 === 192 && p2 === 168) || 
+        p1 === 127
+    );
+}
+
+// 🕑 History (LocalStorage) functions
+function loadHistory(){
+  const hist=JSON.parse(localStorage.getItem("ipHistory")||"[]");
+  historyList.innerHTML="";
+  hist.slice().reverse().forEach(item=>{
+    const li=document.createElement("li");
+    const city = item.city || 'N/A';
+    const country = item.country || 'N/A';
+    li.innerHTML = <span class="history-ip">${item.ip}</span><span class="history-geo">(${city}, ${country})</span>;
+    li.onclick=()=>getIPData(item.ip, city); 
+    historyList.appendChild(li);
+  });
+}
+function saveHistory(ip, city, country){
+  let hist=JSON.parse(localStorage.getItem("ipHistory")||"[]");
+  const newItem = { ip, city, country };
+  
+  hist = hist.filter(item => item.ip !== ip); 
+  
+  hist.push(newItem);
+  localStorage.setItem("ipHistory",JSON.stringify(hist.slice(-10)));
+  loadHistory();
+}
+clearHistory.onclick=()=>{localStorage.removeItem("ipHistory");loadHistory();};
+
+// Utility to reset and display status
+function resetInfoBox(ipText, cityText="-", countryText="-") {
+  infoBox.querySelector("#ip").textContent = ipText;
+  infoBox.querySelector("#isp").textContent = cityText === "Private" ? "Local Network" : "-";
+  infoBox.querySelector("#city").textContent = cityText;
+  infoBox.querySelector("#region").textContent = "-";
+  infoBox.querySelector("#country").textContent = countryText;
+  timeZoneSpan.textContent = "-"; 
+  localTimeSpan.textContent = "-"; 
+  threatBar.style.width = "0%";
+  markerGroup.clearLayers();
+  map.setView([20, 0], 2);
+}
+
+// Function to calculate and display the local time
+function updateLocalTime(timezone) {
+    if (!timezone || timezone === "Not found" || timezone === "") {
+        timeZoneSpan.textContent = "N/A";
+        localTimeSpan.textContent = "N/A";
+        return;
+    }
+    
+    const now = new Date();
+    const timeOptions = { 
+        hour: '2-digit', 
+        minute: '2-digit', 
+        second: '2-digit', 
+        timeZone: timezone,
+        hour12: true 
+    };
+    
+    timeZoneSpan.textContent = timezone;
+    localTimeSpan.textContent = now.toLocaleTimeString('en-US', timeOptions);
+}
+
+// Main logic for fetching IP data
+async function getIPData(ip, intendedCityName = null){
+  const cleanIp = ip.trim();
+  ipInput.value = cleanIp;
+
+  // 🧱 Private IP Handling check
+  if (cleanIp && isPrivateIP(cleanIp)) {
+    resetInfoBox("Private / Local IP", "Private", "Local");
+    updateLocalTime(null); 
+    return;
+  }
+
+  try{
+    const fetchIp = cleanIp || ""; 
+    // === API CHANGE: SWITCHED TO ip-api.com ===
+    const res=await fetch(http://ip-api.com/json/${fetchIp}?fields=status,message,query,lat,lon,isp,city,regionName,country,timezone,as);
+    
+    if (!res.ok) {
+        throw new Error(HTTP Error: ${res.status});
+    }
+
+    const data=await res.json();
+    
+    // Check for API failure status or invalid IP address
+    if(data.status !== "success" || data.lat === undefined || data.lon === undefined){
+      const addr = data.query || "Invalid/Blocked IP";
+      resetInfoBox(addr, intendedCityName || "N/A", "N/A");
+      if (addr !== "Invalid/Blocked IP" && addr !== "API Error") {
+          saveHistory(addr, intendedCityName || "N/A", "N/A"); 
+      }
+      updateLocalTime(data.timezone); // Pass potentially available timezone
+      return;
+    }
+    
+    // === MAPPING ip-api.com FIELDS ===
+    const addr = data.query;
+    const isp = data.isp;
+    const city = data.city;
+    const region = data.regionName;
+    const country = data.country;
+    const latitude = data.lat;
+    const longitude = data.lon;
+    const timezone = data.timezone;
+    // NOTE: ip-api.com doesn't have a simple 'type' field like ipwho.is for threat calculation, 
+    // so we will use ISP and AS (Autonomous System) data as a proxy.
+    const network = data.as || "";
+    // ===================================
+
+    // Use the intended city name for the main display and history if it came from a quick search
+    const displayCity = intendedCityName || city;
+
+    // Fix: Use a fallback for ISP if it's blank or null
+    const displayIsp = isp || "Unknown Network / Data Center";
+
+    // Update Info Box
+    infoBox.querySelector("#ip").textContent=addr;
+    infoBox.querySelector("#isp").textContent=displayIsp; 
+    infoBox.querySelector("#city").textContent=displayCity; // Display the intended city name
+    infoBox.querySelector("#region").textContent=region;
+    infoBox.querySelector("#country").textContent=country;
+
+    // FEATURE IMPLEMENTATION: Time Zone
+    updateLocalTime(timezone);
+
+    // ⚠ Threat Level Bar heuristic (Updated for ip-api data structure)
+    let threatWidth = "30%"; 
+    const lowerIsp = displayIsp.toLowerCase();
+    const lowerNetwork = network.toLowerCase();
+    
+    if(lowerIsp.includes("vpn") || lowerIsp.includes("proxy") || lowerNetwork.includes("digitalocean") || lowerNetwork.includes("amazon") || lowerNetwork.includes("google cloud")) {
+        // Flagged as High Risk if ISP/Network contains common hosting/VPN terms
+        threatWidth = "100%"; 
+    } else if (country === "Unknown" || lowerNetwork.includes("business")) {
+        threatWidth = "60%"; 
+    }
+    threatBar.style.width=threatWidth;
+
+    // 🧭 Map View and Markers
+    markerGroup.clearLayers();
+    // Map popup shows the actual resolved city from the API for transparency
+    const mainMarker=L.marker([latitude,longitude]).addTo(markerGroup)
+      .bindPopup(<b>${addr}</b><br>Actual Location: ${city}, ${country}).openPopup();
+
+    map.setView([latitude,longitude],8);
+
+    // 🔵 Surrounding IPs (simulated)
+    for(let i=0;i<4;i++){
+      const latOff=latitude+((Math.random()-0.5)*0.5);
+      const lonOff=longitude+((Math.random()-0.5)*0.5);
+      L.circleMarker([latOff,lonOff],{
+        radius:5,fillColor:"#3b82f6",color:"#60a5fa",weight:1,fillOpacity:0.6
+      }).addTo(markerGroup);
+    }
+
+    // Save success to history using the intended/displayed city name
+    saveHistory(addr, displayCity, country);
+  }catch(e){
+      console.error("API Error during fetch:", e);
+      resetInfoBox("API Error", "Check console", "N/A");
+      updateLocalTime(null); // Reset time on API failure
+  }
+}
+
+// Event Listeners
+
+// 📋 Copy Button
+copyBtn.onclick=()=>{
+  const ip=infoBox.querySelector("#ip").textContent;
+  const disallowed = ["Private / Local IP", "Invalid/Blocked IP", "API Error", "..."];
+  
+  if (ip && !disallowed.includes(ip)) {
+    navigator.clipboard.writeText(ip);
+    copyBtn.textContent = "Copied!";
+    copyBtn.classList.add("copied");
+    setTimeout(() => {
+        copyBtn.textContent = "Copy";
+        copyBtn.classList.remove("copied");
+    }, 1500);
+  } else {
+    alert("Cannot copy current IP status.");
+  }
+};
+
+locateBtn.onclick=()=>{
+  const ip=ipInput.value.trim();
+  getIPData(ip);
+};
+
+// 🌗 Dark/Light Mode
+themeToggle.onclick=()=>{
+  document.body.classList.toggle("dark");
+  themeToggle.textContent=document.body.classList.contains("dark")?"☀":"🌙";
+};
+
+// 🌍 Auto IP Detection (on load)
+async function autoDetect(){
+  try{
+    // === API CHANGE: Using ip-api to get own IP, then passing it to getIPData ===
+    const res=await fetch("http://ip-api.com/json/?fields=query");
+    if (!res.ok) throw new Error("ip-api failed");
+    const data=await res.json();
+    const ip = data.query;
+    getIPData(ip);
+  }catch(e){
+    console.error("Auto-detection failed:", e);
+    infoBox.querySelector("#ip").textContent="Detection failed";
+    resetInfoBox("Detection failed", "N/A", "N/A");
+    updateLocalTime(null);
+  }
+}
+
+// 🏙 Popular Cities Shortcuts
+document.querySelectorAll(".popular span").forEach(el=>{
+  el.onclick=()=>{
+    ipInput.value = ""; 
+    const ip = el.dataset.ip;
+    const cityName = el.dataset.cityName || el.textContent.trim(); // Get the intended city name
+    getIPData(ip, cityName);
+  };
+});
+
+// Initial Setup
+loadHistory();
+autoDetect();
+</script>
+</body>
+</html>
