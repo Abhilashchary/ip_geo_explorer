@@ -262,7 +262,6 @@ function loadHistory(){
     const li=document.createElement("li");
     const city = item.city || 'N/A';
     const country = item.country || 'N/A';
-    // FIX: Corrected template literal syntax (missing backticks)
     li.innerHTML = `<span class="history-ip">${item.ip}</span><span class="history-geo">(${city}, ${country})</span>`;
     li.onclick=()=>getIPData(item.ip, city); 
     historyList.appendChild(li);
@@ -329,7 +328,7 @@ async function getIPData(ip, intendedCityName = null){
 
   try{
     const fetchIp = cleanIp || ""; 
-    // FIX: Changed 'http' to 'https' for secure hosting compatibility (GitHub Pages)
+    // === API CHANGE: SWITCHED TO ip-api.com ===
     const res=await fetch(`https://ip-api.com/json/${fetchIp}?fields=status,message,query,lat,lon,isp,city,regionName,country,timezone,as`);
     
     if (!res.ok) {
@@ -358,6 +357,8 @@ async function getIPData(ip, intendedCityName = null){
     const latitude = data.lat;
     const longitude = data.lon;
     const timezone = data.timezone;
+    // NOTE: ip-api.com doesn't have a simple 'type' field like ipwho.is for threat calculation, 
+    // so we will use ISP and AS (Autonomous System) data as a proxy.
     const network = data.as || "";
     // ===================================
 
@@ -377,7 +378,7 @@ async function getIPData(ip, intendedCityName = null){
     // FEATURE IMPLEMENTATION: Time Zone
     updateLocalTime(timezone);
 
-    // ⚠ Threat Level Bar heuristic (Updated for ip-api data structure)
+    // ⚠️ Threat Level Bar heuristic (Updated for ip-api data structure)
     let threatWidth = "30%"; 
     const lowerIsp = displayIsp.toLowerCase();
     const lowerNetwork = network.toLowerCase();
@@ -394,7 +395,6 @@ async function getIPData(ip, intendedCityName = null){
     markerGroup.clearLayers();
     // Map popup shows the actual resolved city from the API for transparency
     const mainMarker=L.marker([latitude,longitude]).addTo(markerGroup)
-      // FIX: Corrected template literal syntax (missing backticks)
       .bindPopup(`<b>${addr}</b><br>Actual Location: ${city}, ${country}`).openPopup();
 
     map.setView([latitude,longitude],8);
@@ -451,7 +451,7 @@ themeToggle.onclick=()=>{
 // 🌍 Auto IP Detection (on load)
 async function autoDetect(){
   try{
-    // FIX: Changed 'http' to 'https' for secure hosting compatibility
+    // === API CHANGE: Using ip-api to get own IP, then passing it to getIPData ===
     const res=await fetch("https://ip-api.com/json/?fields=query");
     if (!res.ok) throw new Error("ip-api failed");
     const data=await res.json();
@@ -465,7 +465,7 @@ async function autoDetect(){
   }
 }
 
-// 🏙 Popular Cities Shortcuts
+// 🏙️ Popular Cities Shortcuts
 document.querySelectorAll(".popular span").forEach(el=>{
   el.onclick=()=>{
     ipInput.value = ""; 
