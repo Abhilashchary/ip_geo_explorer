@@ -89,7 +89,6 @@
   .btn-copy.copied {
     background: var(--threat-low);
   }
-  /* --- UI Enhancements for Info Box --- */
   .info {
     margin-top: 0.5rem;
     line-height: 1.6;
@@ -98,35 +97,31 @@
   .info div {
     border-top: 1px dashed var(--border);
     padding-top: 4px;
-    display: flex; /* Use Flexbox for alignment */
-    justify-content: space-between; /* Space out label and value */
+    display: flex;
+    justify-content: space-between;
   }
   .info div span:first-child {
-      font-weight: 600; /* Make labels bolder */
+      font-weight: 600;
       color: var(--text);
   }
   .info div span:last-child {
       color: gray;
   }
-  /* ------------------------------------- */
-
   .threat-bar-container {
       height: 8px;
       border-radius: 4px;
       background: var(--border);
       overflow: hidden;
       margin-top: 4px;
-      flex-grow: 1; /* Allow container to take space */
+      flex-grow: 1;
   }
-  /* Adjustments for the Threat Level line */
   .info div:last-child {
       display: flex;
       align-items: center;
   }
   .info div:last-child span:first-child {
-      flex-shrink: 0; /* Prevent label from shrinking */
+      flex-shrink: 0;
   }
-
   .threat-bar {
     height: 100%;
     border-radius: 4px;
@@ -161,14 +156,8 @@
     color: var(--btn-secondary);
     text-decoration: underline;
   }
-  .history-ip {
-      font-weight: 600;
-  }
-  .history-geo {
-      color: gray;
-      margin-left: 8px;
-  }
-
+  .history-ip { font-weight: 600; }
+  .history-geo { color: gray; margin-left: 8px; }
   @media (max-width: 768px) {
     .container {
       flex-direction: column;
@@ -234,55 +223,40 @@ const ipInput=document.getElementById("ipInput"), locateBtn=document.getElementB
 const timeZoneSpan = document.getElementById("timezone");
 const localTimeSpan = document.getElementById("localTime");
 
-// 🧭 Map View initialization
 let map=L.map("map").setView([20,0],2);
 L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19, attribution: '© OpenStreetMap contributors'}).addTo(map);
 let markerGroup=L.layerGroup().addTo(map);
 
-// 🧱 Private IP Handling logic
 function isPrivateIP(ip) {
     const parts = ip.split('.');
     if (parts.length !== 4) return false;
     const p1 = parseInt(parts[0]);
     const p2 = parseInt(parts[1]);
-    
-    return (
-        p1 === 10 || 
-        (p1 === 172 && p2 >= 16 && p2 <= 31) || 
-        (p1 === 192 && p2 === 168) || 
-        p1 === 127
-    );
+    return (p1 === 10 || (p1 === 172 && p2 >= 16 && p2 <= 31) || (p1 === 192 && p2 === 168) || p1 === 127);
 }
 
-// 🕑 History (LocalStorage) functions
 function loadHistory(){
   const hist=JSON.parse(localStorage.getItem("ipHistory")||"[]");
   historyList.innerHTML="";
   hist.slice().reverse().forEach(item=>{
     const li=document.createElement("li");
-    const city = item.city || 'N/A';
-    const country = item.country || 'N/A';
-    li.innerHTML = `<span class="history-ip">${item.ip}</span><span class="history-geo">(${city}, ${country})</span>`;
-    li.onclick=()=>getIPData(item.ip, city); 
+    li.innerHTML = `<span class="history-ip">${item.ip}</span><span class="history-geo">(${item.city}, ${item.country})</span>`;
+    li.onclick=()=>getIPData(item.ip, item.city); 
     historyList.appendChild(li);
   });
 }
 function saveHistory(ip, city, country){
   let hist=JSON.parse(localStorage.getItem("ipHistory")||"[]");
-  const newItem = { ip, city, country };
-  
   hist = hist.filter(item => item.ip !== ip); 
-  
-  hist.push(newItem);
+  hist.push({ ip, city, country });
   localStorage.setItem("ipHistory",JSON.stringify(hist.slice(-10)));
   loadHistory();
 }
 clearHistory.onclick=()=>{localStorage.removeItem("ipHistory");loadHistory();};
 
-// Utility to reset and display status
 function resetInfoBox(ipText, cityText="-", countryText="-") {
   infoBox.querySelector("#ip").textContent = ipText;
-  infoBox.querySelector("#isp").textContent = cityText === "Private" ? "Local Network" : "-";
+  infoBox.querySelector("#isp").textContent = "-";
   infoBox.querySelector("#city").textContent = cityText;
   infoBox.querySelector("#region").textContent = "-";
   infoBox.querySelector("#country").textContent = countryText;
@@ -293,33 +267,21 @@ function resetInfoBox(ipText, cityText="-", countryText="-") {
   map.setView([20, 0], 2);
 }
 
-// Function to calculate and display the local time
 function updateLocalTime(timezone) {
-    if (!timezone || timezone === "Not found" || timezone === "") {
+    if (!timezone) {
         timeZoneSpan.textContent = "N/A";
         localTimeSpan.textContent = "N/A";
         return;
     }
-    
     const now = new Date();
-    const timeOptions = { 
-        hour: '2-digit', 
-        minute: '2-digit', 
-        second: '2-digit', 
-        timeZone: timezone,
-        hour12: true 
-    };
-    
+    const timeOptions = { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: timezone, hour12: true };
     timeZoneSpan.textContent = timezone;
     localTimeSpan.textContent = now.toLocaleTimeString('en-US', timeOptions);
 }
 
-// Main logic for fetching IP data
 async function getIPData(ip, intendedCityName = null){
   const cleanIp = ip.trim();
   ipInput.value = cleanIp;
-
-  // 🧱 Private IP Handling check
   if (cleanIp && isPrivateIP(cleanIp)) {
     resetInfoBox("Private / Local IP", "Private", "Local");
     updateLocalTime(null); 
@@ -327,79 +289,48 @@ async function getIPData(ip, intendedCityName = null){
   }
 
   try{
-    const fetchIp = cleanIp || ""; 
-    // === API CHANGE: SWITCHED TO ip-api.com ===
-    const res=await fetch(`https://ip-api.com/json/${fetchIp}?fields=status,message,query,lat,lon,isp,city,regionName,country,timezone,as`);
-    
-    if (!res.ok) {
-        throw new Error(`HTTP Error: ${res.status}`);
-    }
+    const fetchIp = cleanIp || "";
+    const res = await fetch(`https://ipwho.is/${fetchIp}`);
+    const data = await res.json();
 
-    const data=await res.json();
-    
-    // Check for API failure status or invalid IP address
-    if(data.status !== "success" || data.lat === undefined || data.lon === undefined){
-      const addr = data.query || "Invalid/Blocked IP";
-      resetInfoBox(addr, intendedCityName || "N/A", "N/A");
-      if (addr !== "Invalid/Blocked IP" && addr !== "API Error") {
-          saveHistory(addr, intendedCityName || "N/A", "N/A"); 
-      }
-      updateLocalTime(data.timezone); // Pass potentially available timezone
+    if (!data.success) {
+      resetInfoBox(data.ip || "Invalid/Blocked IP", intendedCityName || "N/A", "N/A");
+      updateLocalTime(data.timezone?.id || null);
       return;
     }
-    
-    // === MAPPING ip-api.com FIELDS ===
-    const addr = data.query;
-    const isp = data.isp;
-    const city = data.city;
-    const region = data.regionName;
-    const country = data.country;
-    const latitude = data.lat;
-    const longitude = data.lon;
-    const timezone = data.timezone;
-    // NOTE: ip-api.com doesn't have a simple 'type' field like ipwho.is for threat calculation, 
-    // so we will use ISP and AS (Autonomous System) data as a proxy.
-    const network = data.as || "";
-    // ===================================
 
-    // Use the intended city name for the main display and history if it came from a quick search
+    const addr = data.ip;
+    const isp = data.connection?.isp || "Unknown Network";
+    const city = data.city;
+    const region = data.region;
+    const country = data.country;
+    const latitude = data.latitude;
+    const longitude = data.longitude;
+    const timezone = data.timezone?.id || "N/A";
     const displayCity = intendedCityName || city;
 
-    // Fix: Use a fallback for ISP if it's blank or null
-    const displayIsp = isp || "Unknown Network / Data Center";
-
-    // Update Info Box
     infoBox.querySelector("#ip").textContent=addr;
-    infoBox.querySelector("#isp").textContent=displayIsp; 
-    infoBox.querySelector("#city").textContent=displayCity; // Display the intended city name
+    infoBox.querySelector("#isp").textContent=isp;
+    infoBox.querySelector("#city").textContent=displayCity;
     infoBox.querySelector("#region").textContent=region;
     infoBox.querySelector("#country").textContent=country;
 
-    // FEATURE IMPLEMENTATION: Time Zone
     updateLocalTime(timezone);
 
-    // ⚠️ Threat Level Bar heuristic (Updated for ip-api data structure)
     let threatWidth = "30%"; 
-    const lowerIsp = displayIsp.toLowerCase();
-    const lowerNetwork = network.toLowerCase();
-    
-    if(lowerIsp.includes("vpn") || lowerIsp.includes("proxy") || lowerNetwork.includes("digitalocean") || lowerNetwork.includes("amazon") || lowerNetwork.includes("google cloud")) {
-        // Flagged as High Risk if ISP/Network contains common hosting/VPN terms
+    const lowerIsp = isp.toLowerCase();
+    if(lowerIsp.includes("vpn") || lowerIsp.includes("proxy") || lowerIsp.includes("cloud") || lowerIsp.includes("amazon") || lowerIsp.includes("google")) {
         threatWidth = "100%"; 
-    } else if (country === "Unknown" || lowerNetwork.includes("business")) {
+    } else if (country === "Unknown") {
         threatWidth = "60%"; 
     }
     threatBar.style.width=threatWidth;
 
-    // 🧭 Map View and Markers
     markerGroup.clearLayers();
-    // Map popup shows the actual resolved city from the API for transparency
     const mainMarker=L.marker([latitude,longitude]).addTo(markerGroup)
-      .bindPopup(`<b>${addr}</b><br>Actual Location: ${city}, ${country}`).openPopup();
+      .bindPopup(`<b>${addr}</b><br>${city}, ${country}`).openPopup();
 
     map.setView([latitude,longitude],8);
-
-    // 🔵 Surrounding IPs (simulated)
     for(let i=0;i<4;i++){
       const latOff=latitude+((Math.random()-0.5)*0.5);
       const lonOff=longitude+((Math.random()-0.5)*0.5);
@@ -407,23 +338,17 @@ async function getIPData(ip, intendedCityName = null){
         radius:5,fillColor:"#3b82f6",color:"#60a5fa",weight:1,fillOpacity:0.6
       }).addTo(markerGroup);
     }
-
-    // Save success to history using the intended/displayed city name
     saveHistory(addr, displayCity, country);
   }catch(e){
-      console.error("API Error during fetch:", e);
+      console.error("API Error:", e);
       resetInfoBox("API Error", "Check console", "N/A");
-      updateLocalTime(null); // Reset time on API failure
+      updateLocalTime(null);
   }
 }
 
-// Event Listeners
-
-// 📋 Copy Button
 copyBtn.onclick=()=>{
   const ip=infoBox.querySelector("#ip").textContent;
   const disallowed = ["Private / Local IP", "Invalid/Blocked IP", "API Error", "..."];
-  
   if (ip && !disallowed.includes(ip)) {
     navigator.clipboard.writeText(ip);
     copyBtn.textContent = "Copied!";
@@ -432,50 +357,32 @@ copyBtn.onclick=()=>{
         copyBtn.textContent = "Copy";
         copyBtn.classList.remove("copied");
     }, 1500);
-  } else {
-    alert("Cannot copy current IP status.");
-  }
+  } else alert("Cannot copy current IP status.");
 };
 
-locateBtn.onclick=()=>{
-  const ip=ipInput.value.trim();
-  getIPData(ip);
-};
+locateBtn.onclick=()=>getIPData(ipInput.value.trim());
+themeToggle.onclick=()=>{document.body.classList.toggle("dark");themeToggle.textContent=document.body.classList.contains("dark")?"☀️":"🌙";};
 
-// 🌗 Dark/Light Mode
-themeToggle.onclick=()=>{
-  document.body.classList.toggle("dark");
-  themeToggle.textContent=document.body.classList.contains("dark")?"☀️":"🌙";
-};
-
-// 🌍 Auto IP Detection (on load)
 async function autoDetect(){
   try{
-    // === API CHANGE: Using ip-api to get own IP, then passing it to getIPData ===
-    const res=await fetch("https://ip-api.com/json/?fields=query");
-    if (!res.ok) throw new Error("ip-api failed");
-    const data=await res.json();
-    const ip = data.query;
+    const res = await fetch("https://ipwho.is/");
+    const data = await res.json();
+    const ip = data.ip;
     getIPData(ip);
   }catch(e){
-    console.error("Auto-detection failed:", e);
-    infoBox.querySelector("#ip").textContent="Detection failed";
+    console.error("Auto-detect failed:", e);
     resetInfoBox("Detection failed", "N/A", "N/A");
-    updateLocalTime(null);
   }
 }
 
-// 🏙️ Popular Cities Shortcuts
 document.querySelectorAll(".popular span").forEach(el=>{
   el.onclick=()=>{
-    ipInput.value = ""; 
     const ip = el.dataset.ip;
-    const cityName = el.dataset.cityName || el.textContent.trim(); // Get the intended city name
+    const cityName = el.dataset.cityName || el.textContent.trim();
     getIPData(ip, cityName);
   };
 });
 
-// Initial Setup
 loadHistory();
 autoDetect();
 </script>
